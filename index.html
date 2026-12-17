@@ -1,0 +1,766 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c090d">
+  <title>A little love, in bloom</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f7e9ef;
+      --rose: #e7a9c2;
+      --muted: #c2aeb9;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+
+    body {
+      background: #0c090d;
+      color: var(--ink);
+      font-family: Georgia, "Times New Roman", serif;
+    }
+
+    #scene {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+      touch-action: none;
+    }
+
+    .vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at 50% 49%, transparent 28%, rgba(12, 9, 13, .22) 70%, rgba(12, 9, 13, .8) 120%),
+        linear-gradient(180deg, rgba(12, 9, 13, .64), transparent 22%, transparent 74%, rgba(12, 9, 13, .5));
+    }
+
+    header {
+      position: fixed;
+      z-index: 2;
+      top: clamp(24px, 5vh, 52px);
+      left: 20px;
+      right: 20px;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    h1 {
+      margin: 0;
+      color: #ffe8f0;
+      font-size: clamp(27px, 4vw, 46px);
+      font-weight: 400;
+      letter-spacing: .035em;
+      text-shadow: 0 0 12px rgba(238, 151, 188, .58), 0 0 34px rgba(190, 74, 124, .34);
+    }
+
+    .controls {
+      position: fixed;
+      z-index: 3;
+      left: 50%;
+      bottom: clamp(24px, 5vh, 48px);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transform: translateX(-50%);
+    }
+
+    button {
+      color: var(--ink);
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .letter-trigger {
+      min-width: 128px;
+      padding: 11px 22px 12px;
+      border: 1px solid rgba(238, 174, 198, .42);
+      border-radius: 999px;
+      background: rgba(31, 19, 28, .72);
+      box-shadow: 0 0 24px rgba(190, 74, 124, .16), inset 0 0 18px rgba(255, 225, 238, .035);
+      letter-spacing: .035em;
+      backdrop-filter: blur(12px);
+      transition: border-color .25s, background .25s, transform .25s;
+    }
+
+    .letter-trigger:hover {
+      border-color: rgba(255, 211, 228, .8);
+      background: rgba(67, 32, 51, .84);
+      transform: translateY(-2px);
+    }
+
+    .sound-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .sound-button {
+      display: grid;
+      width: 42px;
+      height: 42px;
+      place-items: center;
+      padding: 0;
+      border: 1px solid rgba(238, 174, 198, .3);
+      border-radius: 50%;
+      background: rgba(31, 19, 28, .72);
+      color: #f3cfdd;
+      backdrop-filter: blur(12px);
+      transition: border-color .2s, background .2s;
+    }
+
+    .sound-button:hover { border-color: rgba(255, 211, 228, .8); background: rgba(67, 32, 51, .84); }
+    .sound-button svg { width: 17px; height: 17px; fill: currentColor; }
+
+    .audio-picker {
+      position: absolute;
+      right: -2px;
+      bottom: 51px;
+      width: max-content;
+      padding: 7px 11px;
+      border: 1px solid rgba(238, 174, 198, .25);
+      border-radius: 999px;
+      background: rgba(25, 16, 23, .86);
+      color: #d7bec9;
+      font: 11px/1.2 system-ui, sans-serif;
+      letter-spacing: .035em;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(4px);
+      transition: opacity .2s, transform .2s;
+    }
+
+    .sound-wrap:hover .audio-picker,
+    .sound-wrap:focus-within .audio-picker { opacity: 1; pointer-events: auto; transform: translateY(0); }
+
+    .audio-picker input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+
+    .letter-backdrop {
+      position: fixed;
+      z-index: 5;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 22px;
+      background: rgba(8, 6, 9, .74);
+      opacity: 0;
+      pointer-events: none;
+      backdrop-filter: blur(0);
+      transition: opacity .4s, backdrop-filter .4s;
+    }
+
+    .letter-backdrop.is-open {
+      opacity: 1;
+      pointer-events: auto;
+      backdrop-filter: blur(8px);
+    }
+
+    .letter {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      width: min(520px, 100%);
+      max-height: min(78vh, 720px);
+      overflow: hidden;
+      padding: clamp(32px, 7vw, 58px);
+      border: 1px solid rgba(119, 68, 78, .35);
+      border-radius: 3px;
+      background:
+        radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, .67), transparent 44%),
+        linear-gradient(135deg, #f8e9dc, #f1dfd2 55%, #f7e9dd);
+      box-shadow: 0 28px 100px rgba(0, 0, 0, .6), 0 0 50px rgba(185, 87, 124, .14);
+      color: #55343c;
+      transform: translateY(18px) scale(.98);
+      transition: transform .48s cubic-bezier(.2, .75, .2, 1);
+    }
+
+    .is-open .letter { transform: translateY(0) scale(1); }
+
+    .letter::before {
+      position: absolute;
+      inset: 10px;
+      border: 1px solid rgba(153, 94, 103, .16);
+      content: "";
+      pointer-events: none;
+    }
+
+    .letter-close {
+      position: absolute;
+      top: 17px;
+      right: 17px;
+      width: 34px;
+      height: 34px;
+      border: 1px solid rgba(85, 52, 60, .2);
+      border-radius: 50%;
+      background: transparent;
+      color: #714853;
+      font: 20px/1 Georgia, serif;
+    }
+
+    .letter-close:hover { background: rgba(141, 77, 93, .09); }
+
+    .letter-kicker {
+      margin: 0 0 14px;
+      color: #a45b70;
+      font: 11px/1.4 system-ui, sans-serif;
+      letter-spacing: .22em;
+      text-transform: uppercase;
+    }
+
+    .letter h2 {
+      margin: 0 0 24px;
+      color: #613b45;
+      font-size: clamp(30px, 7vw, 42px);
+      font-weight: 400;
+      font-family: "Nirmala UI", "Noto Serif Devanagari", serif;
+    }
+
+    .letter-copy {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      color: #674b4e;
+      font-size: 17px;
+      line-height: 1.8;
+      white-space: pre-line;
+      font-family: "Nirmala UI", "Noto Serif Devanagari", serif;
+    }
+
+    .letter-signoff {
+      margin: 25px 0 0;
+      color: #a45b70;
+      font-size: 19px;
+      font-style: italic;
+    }
+
+    .hint {
+      position: fixed;
+      z-index: 2;
+      right: 24px;
+      bottom: 37px;
+      color: rgba(230, 208, 219, .54);
+      font: 10px/1.4 system-ui, sans-serif;
+      letter-spacing: .08em;
+      pointer-events: none;
+    }
+
+    @media (max-width: 600px) {
+      .hint { right: 50%; bottom: 83px; width: max-content; transform: translateX(50%); }
+      .controls { bottom: 25px; }
+      .letter-trigger { min-width: 120px; }
+      .audio-picker { right: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene" aria-label="A rose made from multilingual love notes. Drag to turn it and scroll to zoom."></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+  <header><h1>I love you Samu</h1></header>
+
+  <p class="hint">DRAG TO TURN &nbsp;·&nbsp; SCROLL TO COME CLOSER</p>
+  <div class="controls">
+    <button class="letter-trigger" id="open-letter" type="button">Open Letter</button>
+    <button class="sound-button" id="replay-bloom" type="button" aria-label="Replay the falling love notes" title="Replay the flower forming">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7 7 0 1 1-6.3 4H3.5a9 9 0 1 0 2.65-4.9L4 2.95V9h6L7.55 6.55A6.96 6.96 0 0 1 12 5z"/></svg>
+    </button>
+    <div class="sound-wrap">
+      <button class="sound-button" id="sound-toggle" type="button" aria-label="Play background music" title="Play background music">
+        <svg id="sound-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4.03v8.05A4.5 4.5 0 0 0 16.5 12zm-2.5-9.23v2.06a8 8 0 0 1 0 14.34v2.06a10 10 0 0 0 0-18.46z"/></svg>
+      </button>
+      <label class="audio-picker" for="audio-file">Choose an audio file<input id="audio-file" type="file" accept="audio/*"></label>
+    </div>
+  </div>
+
+  <audio id="music" src="kadhi_tu.mp3" loop preload="none"></audio>
+
+  <div class="letter-backdrop" id="letter-backdrop" aria-hidden="true">
+    <section class="letter" role="dialog" aria-modal="true" aria-labelledby="letter-title">
+      <button class="letter-close" id="close-letter" type="button" aria-label="Close letter">×</button>
+      <p class="letter-kicker">A little note for you</p>
+      <h2 id="letter-title" lang="mr">प्रिय समू ❤️,</h2>
+      <div class="letter-copy" lang="mr">काय सांगू गं तुला... तुला भेटून आता जवळजवळ महिना होत आलाय, पण या एका महिन्यात तू माझ्या आयुष्यात इतकी खास झाली आहेस की कदाचित तुलाही त्याची कल्पना नसेल. कधी, कसं आणि केव्हा तुझ्या प्रेमात पडलो, हे मलाही कळलं नाही. पण आज एवढं नक्की माहीत आहे की मी तुझ्यावर मनापासून प्रेम करू लागलोय.
+
+तुझ्याशी बोलावंसं वाटणं, दिवसभरात घडलेल्या छोट्या छोट्या गोष्टी तुला सांगाव्याशा वाटणं, तुझं हसणं पाहून माझ्याही चेहऱ्यावर हसू येणं... या सगळ्या गोष्टी आता माझ्या दिवसाचा एक भाग झाल्या आहेत. कधी कधी फक्त तुझा एक मेसेजसुद्धा माझा पूर्ण दिवस सुंदर बनवतो.
+
+मला नाही माहीत की नशिबाने आपल्यासाठी काय लिहून ठेवलंय, पण मला माझं पुढचं संपूर्ण आयुष्य तुझ्यासोबत लिहायचं आहे. तुझ्या आनंदात हसायचं आहे, तुझ्या दुःखात तुझा आधार बनायचं आहे. तुझ्या प्रत्येक कठीण प्रसंगात तुझ्या पाठीशी उभं राहायचं आहे. तुला कधीही एकटं वाटू द्यायचं नाही.
+
+मला तुझ्याकडून काही परफेक्ट असण्याची अपेक्षा नाही. मला फक्त तू हवी आहेस, जशी आहेस तशी. तुझ्या चांगल्या-वाईट सवयींसकट, तुझ्या रागासकट, तुझ्या हट्टांसकट आणि तुझ्या त्या गोड हसण्यासकट.
+
+मी तुला फक्त आजसाठी नाही, तर येणाऱ्या प्रत्येक उद्यासाठी निवडू इच्छितो. तुझ्यासोबत स्वप्नं पाहायची आहेत, ती पूर्ण करायची आहेत आणि आयुष्याच्या प्रत्येक टप्प्यावर तुझा हात हातात धरून चालायचं आहे.
+
+म्हणून आज मनातलं सगळं बाजूला न ठेवता तुला एकच प्रश्न विचारतो...
+
+समू, तू माझी होशील का? माझ्यासोबत हे सुंदर आयुष्य जगशील का? माझ्या प्रत्येक उद्याचा एक भाग बनशील का?
+
+मी तुला वचन देऊ शकत नाही की आपलं आयुष्य नेहमीच परफेक्ट असेल, पण प्रत्येक परिस्थितीत आपलं नातं जपण्याचा आणि तुला मनापासून प्रेम देण्याचा प्रयत्न नक्की करेन.
+
+माझं तुझ्यावर खूप खूप प्रेम आहे, समू. शब्दांत मावणार नाही इतकं. ❤️
+
+फक्त तुझाच,
+तनीष्क ❤️</div>
+    </section>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js";
+
+    const canvas = document.querySelector("#scene");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#0c090d");
+
+    const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.1, 80);
+    camera.position.set(0, -0.6, 11.8);
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.2;
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
+    controls.enablePan = false;
+    controls.minDistance = 2.35;
+    controls.maxDistance = 16;
+    controls.target.set(0, -0.65, 0);
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.08;
+    controls.rotateSpeed = 0.65;
+    controls.zoomSpeed = 0.8;
+
+    scene.add(new THREE.AmbientLight(0xffd9e8, 1.15));
+    const keyLight = new THREE.PointLight(0xff9ec2, 32, 18);
+    keyLight.position.set(-2.8, 3.2, 5);
+    scene.add(keyLight);
+    const fillLight = new THREE.PointLight(0x9e557a, 18, 14);
+    fillLight.position.set(3.2, 0.3, -2);
+    scene.add(fillLight);
+
+    const flower = new THREE.Group();
+    flower.position.y = -0.02;
+    scene.add(flower);
+
+    const revealLayers = Object.fromEntries(
+      ["stem", "leaves", "outer-petals", "middle-petals", "inner-petals", "heart-petals"].map(name => {
+        const group = new THREE.Group();
+        group.name = name;
+        group.visible = false;
+        group.userData.fallItems = [];
+        flower.add(group);
+        return [name, group];
+      })
+    );
+    let activeLayer = revealLayers.stem;
+
+    const phrases = [
+      "I love you", "I love you Samu", "Te amo", "Je t'aime", "Ich liebe dich",
+      "मैं तुमसे प्यार करता हूँ", "사랑해", "愛してる", "Ti amo", "Eu te amo",
+      "Я тебя люблю", "我爱你", "أحبك", "Ik hou van jou", "Kocham cię",
+      "Seni seviyorum", "Σ' αγαπώ", "אני אוהב אותך", "Nakupenda", "Mi amas vin"
+    ];
+    const petalColors = ["#b84a7c", "#d46a9e", "#6e2246"];
+    const phraseTextures = phrases.map((phrase, index) => {
+      const art = document.createElement("canvas");
+      art.width = 768;
+      art.height = 144;
+      const ctx = art.getContext("2d");
+      ctx.clearRect(0, 0, art.width, art.height);
+      ctx.font = '6px Georgia, "Noto Serif", serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "rgba(255, 225, 238, 0.09)";
+      for (let row = 0; row < 24; row++) {
+        for (let col = 0; col < 28; col++) {
+          ctx.fillText("I love you", col * (art.width / 28) + art.width / 56, row * 6 + 3);
+        }
+      }
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      let size = 58;
+      ctx.font = `500 ${size}px Georgia, "Noto Serif", serif`;
+      while (ctx.measureText(phrase).width > 724 && size > 22) {
+        size -= 2;
+        ctx.font = `500 ${size}px Georgia, "Noto Serif", serif`;
+      }
+      const colors = ["#fff0f5", "#fce6ed", "#ffe4ee", "#fff4f7"];
+      ctx.shadowColor = colors[index % colors.length];
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = colors[index % colors.length];
+      ctx.fillText(phrase, art.width / 2, art.height / 2 + 2);
+      ctx.shadowBlur = 0;
+      const texture = new THREE.CanvasTexture(art);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.minFilter = THREE.LinearMipmapLinearFilter;
+      texture.magFilter = THREE.LinearFilter;
+      texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      return texture;
+    });
+
+    const labelGeometry = new THREE.PlaneGeometry(0.58, 0.112);
+    const batches = new Map();
+    const dummy = new THREE.Object3D();
+
+    function addTextTile(kind, phraseIndex, position, across, along, color, opacity = 0.92) {
+      const key = `${activeLayer.name}-${kind}-${phraseIndex}`;
+      if (!batches.has(key)) {
+        const material = new THREE.MeshBasicMaterial({
+          map: phraseTextures[phraseIndex],
+          color,
+          transparent: true,
+          opacity,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        const mesh = new THREE.InstancedMesh(labelGeometry, material, 512);
+        mesh.count = 0;
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.frustumCulled = false;
+        batches.set(key, mesh);
+        activeLayer.add(mesh);
+      }
+      const mesh = batches.get(key);
+      const index = mesh.count;
+      if (index >= mesh.instanceMatrix.count) {
+        throw new Error(`Text instance capacity exceeded for ${key}.`);
+      }
+
+      const tangentX = across.clone().normalize();
+      const tangentY = along.clone().normalize();
+      const normal = new THREE.Vector3().crossVectors(tangentX, tangentY).normalize();
+      const basis = new THREE.Matrix4().makeBasis(tangentX, tangentY, normal);
+      dummy.position.copy(position);
+      dummy.quaternion.setFromRotationMatrix(basis);
+      const twist = (Math.random() - 0.5) * 0.12;
+      dummy.rotateZ(twist);
+      const targetPosition = dummy.position.clone();
+      const targetQuaternion = dummy.quaternion.clone();
+      const startPosition = targetPosition.clone();
+      startPosition.x += (Math.random() - 0.5) * 1.2;
+      startPosition.y = 4.1 + Math.random() * 0.8;
+      startPosition.z += (Math.random() - 0.5) * 0.5;
+      const startQuaternion = targetQuaternion.clone().multiply(
+        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), (Math.random() - 0.5) * 0.55)
+      );
+      dummy.position.copy(startPosition);
+      dummy.quaternion.copy(startQuaternion);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(index, dummy.matrix);
+      mesh.count++;
+      activeLayer.userData.fallItems.push({
+        group: activeLayer,
+        mesh,
+        index,
+        startPosition,
+        targetPosition,
+        startQuaternion,
+        targetQuaternion,
+        duration: 0.55 + Math.max(0, startPosition.y - targetPosition.y) * 0.055
+      });
+    }
+
+    function petalPoint(angle, start, length, s, across, layer, curl, maxWidth) {
+      const radial = new THREE.Vector3(Math.cos(angle), Math.sin(angle), 0);
+      const side = new THREE.Vector3(-Math.sin(angle), Math.cos(angle), 0);
+      const envelope = Math.pow(Math.max(0, Math.sin(Math.PI * (s * 0.89 + 0.055))), 0.62);
+      const width = (0.18 + 0.82 * envelope) * curl * maxWidth;
+      const centerRadius = start + length * s;
+      const edgeCurl = Math.pow(Math.abs(across) / 0.45, 1.35);
+      const z = layer + 0.2 * Math.sin(s * Math.PI) - 0.2 * s * s
+        + 0.24 * edgeCurl + 0.06 * Math.cos(angle * 3 + s * 4);
+      const p = radial.multiplyScalar(centerRadius).add(side.multiplyScalar(across * width));
+      p.z = z + 0.2 * (1 - Math.abs(across) * 2);
+      return { p, radial: new THREE.Vector3(Math.cos(angle), Math.sin(angle), 0.1 + 0.2 * s), side };
+    }
+
+    function makePetal(angle, start, length, maxWidth, layer, curl, phraseOffset, rowCount) {
+      for (let row = 0; row < rowCount; row++) {
+        const s = 0.06 + (row / (rowCount - 1)) * 0.88;
+        const envelope = Math.pow(Math.max(0, Math.sin(Math.PI * (s * 0.89 + 0.055))), 0.62);
+        const width = maxWidth * (0.18 + 0.82 * envelope);
+        const countAcross = Math.max(1, Math.ceil(width / 0.38));
+        for (let col = 0; col < countAcross; col++) {
+          const across = countAcross === 1 ? 0 : (col / (countAcross - 1) - 0.5) * 0.9;
+          const point = petalPoint(angle, start, length, s, across, layer, curl, maxWidth);
+          const position = point.p;
+          const normal = new THREE.Vector3().crossVectors(point.side.clone().negate(), point.radial).normalize();
+          position.addScaledVector(normal, 0.012 + (Math.random() * 0.018));
+          const phraseIndex = (phraseOffset + row * 3 + col * 7 + Math.floor(Math.random() * 5)) % phrases.length;
+          const paletteIndex = (phraseOffset + Math.floor(row / 4)) % petalColors.length;
+          const color = petalColors[paletteIndex];
+          addTextTile(`petal-${paletteIndex}`, phraseIndex, position, point.side.clone().negate(), point.radial, color, 0.91);
+        }
+      }
+    }
+
+    function makeStem(startY, endY, xShift, z, angle) {
+      const rows = 54;
+      for (let row = 0; row < rows; row++) {
+        const t = row / (rows - 1);
+        const y = startY + (endY - startY) * t;
+        const x = xShift + Math.sin(t * Math.PI * 1.25 + angle) * 0.19;
+        const position = new THREE.Vector3(x, y, z + 0.03 * Math.sin(t * 7 + angle));
+        const tangent = new THREE.Vector3(0.2 * Math.cos(t * Math.PI * 1.25 + angle), -1, 0.04).normalize();
+        const across = new THREE.Vector3(0, 0, 1);
+        const phraseIndex = (row * 3 + Math.floor(angle * 7)) % phrases.length;
+        addTextTile(`stem-${angle}`, phraseIndex, position, across, tangent, "#3e6b48", 0.95);
+      }
+    }
+
+    activeLayer = revealLayers.stem;
+    makeStem(-0.74, -3.58, 0.02, 0.03, 0.3);
+
+    function makeLeaf(sideSign, startY, angle) {
+      const steps = 24;
+      for (let row = 0; row < steps; row++) {
+        const t = row / (steps - 1);
+        const length = 1.15;
+        const x = sideSign * (0.08 + length * t);
+        const y = startY + Math.sin(t * Math.PI) * 0.36;
+        const position = new THREE.Vector3(x, y, 0.05 + 0.12 * Math.sin(t * Math.PI));
+        const tangent = new THREE.Vector3(sideSign * 1.2, Math.cos(t * Math.PI) * 0.36 * Math.PI, 0.12).normalize();
+        const across = new THREE.Vector3(-tangent.y, tangent.x, 0).normalize();
+        const phraseIndex = (row * 5 + (sideSign > 0 ? 8 : 13)) % phrases.length;
+        addTextTile(`leaf-${sideSign}`, phraseIndex, position, across, tangent, "#3e6b48", 0.92);
+        if (row % 2 === 0) {
+          const second = position.clone().addScaledVector(across, 0.11 * sideSign);
+          addTextTile(`leaf-${sideSign}`, (phraseIndex + 5) % phrases.length, second, across, tangent, "#3e6b48", 0.78);
+        }
+      }
+    }
+
+    activeLayer = revealLayers.leaves;
+    makeLeaf(-1, -2.05, 0);
+    makeLeaf(1, -2.72, 0);
+
+    activeLayer = revealLayers["outer-petals"];
+    for (let i = 0; i < 11; i++) {
+      makePetal((i / 11) * Math.PI * 2 + 0.11, 0.04, 2.06, 0.94, -0.32, 1.02, i * 3, 32);
+    }
+
+    activeLayer = revealLayers["middle-petals"];
+    for (let i = 0; i < 10; i++) {
+      makePetal((i / 10) * Math.PI * 2 + 0.32, 0.02, 1.72, 0.78, 0.04, 0.96, i * 5 + 2, 26);
+    }
+
+    activeLayer = revealLayers["inner-petals"];
+    for (let i = 0; i < 8; i++) {
+      makePetal((i / 8) * Math.PI * 2 + 0.18, -0.04, 1.25, 0.62, 0.38, 0.86, i * 7 + 4, 22);
+    }
+
+    activeLayer = revealLayers["heart-petals"];
+    for (let i = 0; i < 6; i++) {
+      makePetal((i / 6) * Math.PI * 2 + 0.62, -0.12, 0.82, 0.46, 0.7, 0.72, i * 4 + 1, 18);
+    }
+
+    const dustCount = 190;
+    const dustGeometry = new THREE.BufferGeometry();
+    const dustPositions = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      dustPositions[i * 3] = (Math.random() - 0.5) * 12;
+      dustPositions[i * 3 + 1] = (Math.random() - 0.5) * 9;
+      dustPositions[i * 3 + 2] = -2 - Math.random() * 5;
+    }
+    dustGeometry.setAttribute("position", new THREE.BufferAttribute(dustPositions, 3));
+    const dust = new THREE.Points(dustGeometry, new THREE.PointsMaterial({
+      color: 0xffc7da, size: 0.027, transparent: true, opacity: 0.56, sizeAttenuation: true, depthWrite: false
+    }));
+    scene.add(dust);
+
+    function resize() {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      renderer.setSize(innerWidth, innerHeight);
+    }
+    addEventListener("resize", resize);
+
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion) controls.autoRotate = false;
+    const clock = new THREE.Clock();
+    const buildStages = [
+      { group: revealLayers.stem, interval: 0.034 },
+      { group: revealLayers.leaves, interval: 0.034 },
+      { group: revealLayers["outer-petals"], interval: 0.024 },
+      { group: revealLayers["middle-petals"], interval: 0.024 },
+      { group: revealLayers["inner-petals"], interval: 0.024 },
+      { group: revealLayers["heart-petals"], interval: 0.024 }
+    ];
+    const fallTimeline = [];
+    let timelineCursor = 0.35;
+    for (const stage of buildStages) {
+      const items = stage.group.userData.fallItems;
+      if (stage.group.name === "stem") {
+        items.sort((a, b) => a.targetPosition.y - b.targetPosition.y);
+      } else if (stage.group.name.endsWith("petals")) {
+        items.sort((a, b) => {
+          const radiusDifference = Math.hypot(a.targetPosition.x, a.targetPosition.y)
+            - Math.hypot(b.targetPosition.x, b.targetPosition.y);
+          return radiusDifference || Math.atan2(a.targetPosition.y, a.targetPosition.x)
+            - Math.atan2(b.targetPosition.y, b.targetPosition.x);
+        });
+      }
+      stage.startAt = timelineCursor;
+      for (const item of items) {
+        item.startAt = timelineCursor;
+        fallTimeline.push(item);
+        timelineCursor += stage.interval;
+      }
+      stage.endAt = Math.max(timelineCursor, ...items.map(item => item.startAt + item.duration)) + 0.35;
+      timelineCursor = stage.endAt;
+    }
+
+    let bloomStartedAt = clock.getElapsedTime();
+    let nextFallIndex = 0;
+    const activeFalls = [];
+    const changedMeshes = new Set();
+
+    function placeTextTile(item, progress) {
+      const eased = 1 - Math.pow(1 - progress, 3);
+      dummy.position.lerpVectors(item.startPosition, item.targetPosition, eased);
+      dummy.quaternion.slerpQuaternions(item.startQuaternion, item.targetQuaternion, eased);
+      dummy.scale.setScalar(1 + Math.sin(progress * Math.PI) * 0.13 * (1 - progress));
+      dummy.updateMatrix();
+      item.mesh.setMatrixAt(item.index, dummy.matrix);
+      changedMeshes.add(item.mesh);
+    }
+
+    function resetBloom() {
+      bloomStartedAt = clock.getElapsedTime();
+      nextFallIndex = 0;
+      activeFalls.length = 0;
+      for (const stage of buildStages) stage.group.visible = false;
+      for (const item of fallTimeline) {
+        dummy.position.copy(item.startPosition);
+        dummy.quaternion.copy(item.startQuaternion);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        item.mesh.setMatrixAt(item.index, dummy.matrix);
+      }
+      for (const mesh of batches.values()) mesh.instanceMatrix.needsUpdate = true;
+    }
+
+    document.querySelector("#replay-bloom").addEventListener("click", resetBloom);
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const elapsed = clock.getElapsedTime() - bloomStartedAt;
+      while (nextFallIndex < fallTimeline.length && fallTimeline[nextFallIndex].startAt <= elapsed) {
+        const item = fallTimeline[nextFallIndex++];
+        item.group.visible = true;
+        activeFalls.push(item);
+      }
+      for (let i = activeFalls.length - 1; i >= 0; i--) {
+        const item = activeFalls[i];
+        const progress = THREE.MathUtils.clamp((elapsed - item.startAt) / item.duration, 0, 1);
+        placeTextTile(item, progress);
+        if (progress === 1) activeFalls.splice(i, 1);
+      }
+
+      for (const mesh of changedMeshes) mesh.instanceMatrix.needsUpdate = true;
+      changedMeshes.clear();
+      const animationTime = clock.getElapsedTime();
+      if (!reducedMotion) {
+        flower.rotation.y = Math.sin(animationTime * 0.18) * 0.055;
+        flower.rotation.z = Math.sin(animationTime * 0.13) * 0.018;
+      }
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    const backdrop = document.querySelector("#letter-backdrop");
+    const openLetter = document.querySelector("#open-letter");
+    const closeLetter = document.querySelector("#close-letter");
+    function setLetterOpen(open) {
+      backdrop.classList.toggle("is-open", open);
+      backdrop.setAttribute("aria-hidden", String(!open));
+      if (open) closeLetter.focus();
+      else openLetter.focus();
+    }
+    openLetter.addEventListener("click", () => setLetterOpen(true));
+    closeLetter.addEventListener("click", () => setLetterOpen(false));
+    backdrop.addEventListener("click", event => {
+      if (event.target === backdrop) setLetterOpen(false);
+    });
+    addEventListener("keydown", event => {
+      if (event.key === "Escape" && backdrop.classList.contains("is-open")) setLetterOpen(false);
+    });
+
+    const audio = document.querySelector("#music");
+    const soundToggle = document.querySelector("#sound-toggle");
+    const soundIcon = document.querySelector("#sound-icon");
+    const audioFile = document.querySelector("#audio-file");
+    let selectedAudioUrl = null;
+    function updateSoundButton(playing) {
+      soundToggle.setAttribute("aria-label", playing ? "Mute background music" : "Play background music");
+      soundToggle.title = playing ? "Mute background music" : "Play background music";
+      soundIcon.innerHTML = playing
+        ? '<path d="M3 9v6h4l5 4V5L7 9H3zm12.5 3a4.5 4.5 0 0 0-2.5-4.03v8.05A4.5 4.5 0 0 0 15.5 12zM19 5l-1.4 1.4 2.1 2.1-2.1 2.1L19 12l2.1-2.1 2.1 2.1 1.4-1.4-2.1-2.1 2.1-2.1L23.2 5l-2.1 2.1L19 5z"/>'
+        : '<path d="M3 9v6h4l5 4V5L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4.03v8.05A4.5 4.5 0 0 0 16.5 12zm-2.5-9.23v2.06a8 8 0 0 1 0 14.34v2.06a10 10 0 0 0 0-18.46z"/>';
+    }
+    soundToggle.addEventListener("click", async () => {
+      if (audio.paused) {
+        try {
+          await audio.play();
+          updateSoundButton(true);
+        } catch (error) {
+          console.warn("Background audio could not be played. Choose a supported audio file or check kadhi_tu.mp3.", error);
+          updateSoundButton(false);
+        }
+      } else {
+        audio.pause();
+        updateSoundButton(false);
+      }
+    });
+    audio.addEventListener("pause", () => updateSoundButton(false));
+    audio.addEventListener("play", () => updateSoundButton(true));
+    audioFile.addEventListener("change", async () => {
+      const file = audioFile.files?.[0];
+      if (!file) return;
+      if (selectedAudioUrl) URL.revokeObjectURL(selectedAudioUrl);
+      selectedAudioUrl = URL.createObjectURL(file);
+      audio.src = selectedAudioUrl;
+      try {
+        await audio.play();
+        updateSoundButton(true);
+      } catch (error) {
+        console.warn("The selected audio file could not be played.", error);
+        updateSoundButton(false);
+      }
+    });
+    addEventListener("pagehide", () => {
+      if (selectedAudioUrl) URL.revokeObjectURL(selectedAudioUrl);
+    });
+  </script>
+</body>
+</html>
